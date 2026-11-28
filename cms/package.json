@@ -16,21 +16,34 @@
     "test": "pnpm run test:int && pnpm run test:e2e",
     "test:e2e": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
-    "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run src/seed.ts"
+    "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run src/seed.ts",
+    "migrate": "node scripts/payload-direct.mjs migrate",
+    "migrate:create": "node scripts/payload-direct.mjs migrate:create"
   },
   "dependencies": {
+    "@neon/ai-sdk-provider": "^1.6.0",
+    "@neon/auth": "^0.8.2",
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11",
+    "@neon/functions": "^0.11.0",
+    "@neon/realtime": "^0.2.2",
+    "@payloadcms/db-postgres": "^3.94.2",
     "@payloadcms/next": "3.94.2",
     "@payloadcms/richtext-lexical": "3.94.2",
+    "@payloadcms/storage-s3": "^3.94.2",
     "@payloadcms/ui": "3.94.2",
+    "ai": "^7.0.184",
     "cross-env": "^7.0.3",
     "dotenv": "16.4.7",
     "graphql": "^16.8.1",
+    "hono": "^4.13.23",
     "next": "16.4.6",
     "payload": "3.94.2",
+    "pg": "^8.23.1",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "sharp": "0.35.4",
-    "@payloadcms/db-sqlite": "3.94.2"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

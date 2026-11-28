@@ -1,78 +1,100 @@
-# Portfolio CMS (Payload 3)
+# Portfolio CMS (Payload 3 on Neon)
 
 Holds the content of the portfolio's **Projects** shelf (and, next, the
 testimonials). The site keeps working without it, because it falls back to
 `../assets/js/data.js`.
 
-- Payload 3.94 on Next.js 16, SQLite database (a single local file).
-- Collections: `projects`, `testimonials`, `media`, `users` (admin login).
-- Public read API: `GET /api/projects?sort=order` and `GET /api/testimonials`.
+- Payload 3.94 on Next.js 16.
+- Backend: Neon project `square-feather-32546079`, branch `production`.
+  Everything is declared in [`neon.ts`](neon.ts).
 
-## First run and creating your login
+| Neon service | Used for | Code |
+|---|---|---|
+| Lakebase Postgres | Payload's database (node-postgres, pooled `DATABASE_URL`) | `src/payload.config.ts`, `src/migrations/` |
+| Object Storage | Media uploads (private bucket `uploads`) | `s3Storage()` in `src/payload.config.ts` |
+| Auth (Managed Better Auth) | Visitor/member login, separate from Payload's admin login | `src/lib/neon/auth.ts`, `/api/auth/*`, `/api/me` |
+| AI Gateway | Draft a one-line book summary (signed-in only) | `POST /api/ai/summary` |
+| Functions | Public read-only shelf API next to the database | `functions/projects.ts` |
+| Realtime | Live query of the shelf | `src/lib/neon/realtime.ts`, `POST /api/live/projects` |
 
-You need Node.js 20.9 or newer.
+## First run and creating your admin login
+
+You need Node.js 20.9 or newer and the Neon CLI (`npm i -g neon`).
 
 ```bash
 cd cms
 ```
 
 ```bash
-cp .env.example .env
+neon login
 ```
 
-Open `.env` and set `PAYLOAD_SECRET` to a long random string. One way to get
-one is `openssl rand -hex 32`. Leave `DATABASE_URL=file:./cms.db` as it is.
+```bash
+neon env pull
+```
+
+That writes the Neon values into `.env.local`. Then add `PAYLOAD_SECRET` and
+`NEON_AUTH_COOKIE_SECRET` to `.env.local` (see `.env.example`).
 
 ```bash
 npm install
 ```
 
 ```bash
+npm run migrate
+```
+
+On a fresh Neon branch, that creates the tables. It runs over the direct
+(unpooled) connection.
+
+```bash
 npm run dev
 ```
 
-Then open http://localhost:3000/admin. The first time, Payload shows
-**Create first user**. The email and password you enter there become your
-admin login. There is no default account.
+Open http://localhost:3000/admin. The first time, Payload shows **Create first
+user**, and that becomes your admin login. There is no default account.
 
-## Import the current projects
+`npm run seed` copies the six books from `../assets/js/data.js` into the CMS
+(the production branch already has them). Re-running it updates matching
+slugs.
 
-This copies the six books from `../assets/js/data.js` into the CMS. It is safe
-to run again, because matching slugs are updated, not duplicated.
+## Changing the schema
 
-```bash
-npm run seed
-```
+After editing a collection, run `npm run migrate:create -- <name>`, then
+`npm run migrate`. Dev auto-push is off, so the database only changes through
+committed migrations.
+
+## Neon commands you'll use
+
+- `neon deploy`: apply `neon.ts` (services and Functions) to the linked branch, then refresh `.env.local`.
+- `neon config plan`: preview what `deploy` would change.
+- `neon checkout dev --create`: a throwaway branch (7-day TTL) with its own data, files and auth users.
+- `neon functions list`: shows the Projects API URL.
+
+## Endpoints
+
+| Route | Auth | Purpose |
+|---|---|---|
+| `/admin` | Payload login | Edit projects, testimonials, media |
+| `GET /api/projects?sort=order` | public | Payload REST |
+| `/api/auth/*` | public | Neon Auth proxy (sign-up, sign-in, sign-out, session) |
+| `GET /api/me` | Neon Auth session | Current user, otherwise 401 |
+| `POST /api/ai/summary {slug}` | Neon Auth session | AI Gateway summary. Needs AI credits on the Neon account |
+| `POST /api/live/projects` | public | Sealed Realtime query for the shelf (public data) |
+| Function `projects` | public | `GET /` all projects, `GET /:slug` one |
 
 ## Point the site at the CMS
 
-1. In `../assets/js/data.js`, set `window.CMS_URL = 'http://localhost:3000'`.
-2. Serve the site from a local server, for example `python3 -m http.server 5500`
-   in the repo root. Then open http://localhost:5500.
-3. `SITE_ORIGINS` in `.env` must list that origin. It already includes
-   `http://localhost:5500`.
+In `../assets/js/data.js`, set `window.CMS_URL` to this app's URL (for example
+`http://localhost:3000`). `SITE_ORIGINS` must include the site's origin.
 
-Edits in the admin panel now show up on the shelf after a reload. Lower
-**order** puts a book nearer the front. **Book design** controls the cover
-colours and pattern. Uploading a **Cover image** replaces the generated cover.
+## Deploying
 
-## Project fields
+Host this Next.js app on Vercel (or any Node host). Copy the env vars with
+`neon env pull`, plus your app secrets, into the host. On Vercel, keep
+node-postgres with Fluid compute, as Neon recommends. Then add the live site
+origin to `SITE_ORIGINS` and to Neon Auth trusted domains:
 
-| Field | Used for |
-|---|---|
-| name, slug | Book title and id |
-| order | Shelf position (1 = front) |
-| year | Shown inside the book |
-| industry | Highlighted pill |
-| tags | The other pills |
-| summary | One or two lines on the inside page |
-| content | Full case study, for future project pages |
-| coverImage | Optional real cover art |
-| box.bg / fg / accent / motif | Generated cover colours and pattern |
-
-## Deploying later
-
-SQLite is fine for local use and a single small server. For hosting (Vercel,
-Railway, a VPS), switch to Postgres with `@payloadcms/db-postgres`. Set
-`DATABASE_URL`, `PAYLOAD_SECRET` and `SITE_ORIGINS` (your live site URL) as
-environment variables, then run `npm run build` and `npm start`.
+```bash
+neon neon-auth domain add https://your-site.example
+```

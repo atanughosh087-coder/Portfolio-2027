@@ -6,6 +6,68 @@ it), and what was verified.
 
 ---
 
+## 2026-11-28 · CMS moved onto Neon (all six services wired and tested)
+
+**Why:** the owner asked to set the app up on Neon (project
+`square-feather-32546079`, branch `production`) with postgres, auth,
+ai-gateway, object-storage, functions and realtime. Each service had to be
+wired into the code and proven end to end.
+
+**What changed (all in `cms/`)**
+- **Setup:** `neon init` and `neon deploy` created `neon.ts`, the `.neon`
+  link (gitignored), the provisioned services and `.env.local` (gitignored).
+  The CLI is authenticated with an API key that the session proxy injects.
+- **Postgres:**
+  - Swapped `@payloadcms/db-sqlite` for `@payloadcms/db-postgres`
+    (node-postgres, pooled `DATABASE_URL`, `push: false`).
+  - Added the initial migration (`src/migrations/`) and
+    `scripts/payload-direct.mjs`, so `npm run migrate` and
+    `npm run migrate:create` use `DATABASE_URL_UNPOOLED`.
+  - The migration and the six projects were applied to the production branch.
+- **Object Storage:** `@payloadcms/storage-s3` stores the `media` collection
+  in the private bucket `uploads`, with path-style addressing.
+- **Auth:** `@neon/auth` with `src/lib/neon/auth.ts`, the
+  `src/app/api/auth/[...path]` proxy and the protected `src/app/api/me`. The
+  new app secret is `NEON_AUTH_COOKIE_SECRET`.
+- **AI Gateway:** `@neon/ai-sdk-provider` + `ai` power
+  `src/app/api/ai/summary` (signed-in only, model from `AI_SUMMARY_MODEL`,
+  default `gpt-5-mini`).
+- **Functions:** `functions/projects.ts` is a Hono + pg pool function, a
+  public read-only shelf API that uses `attachDatabasePool`. It replaced the
+  scaffolded `hello` function, which was deleted.
+- **Realtime:** `@neon/realtime` with `src/lib/neon/realtime.ts` (a sealed
+  `rawSql` shelf query, db name from `DATABASE_URL`) and
+  `src/app/api/live/projects`.
+- **Docs:** `.env.example` and `README.md` rewritten for Neon. `AGENTS.md`
+  updated (CMS state, container network limits).
+
+**Verified**
+- **Build:** `npm run build` passes, and `tsc --noEmit` is clean.
+- **Server:** `next start` was served with `NODE_USE_ENV_PROXY=1`.
+- **Auth:** `/api/me` returned 401 signed out. Sign-up returned 200, then
+  `/api/me` returned 200 with the user. Sign-out made `/api/me` return 401.
+  A wrong password returned 401 `INVALID_EMAIL_OR_PASSWORD`. Sign-in made
+  `/api/me` return 200 again. The test user was deleted afterwards.
+- **Object Storage:** with the same client config as the plugin, put, get,
+  list, presigned GET (200) and delete all worked. An anonymous GET on the
+  private bucket returned 403.
+- **Functions + Postgres:** the `projects` Function returned all six projects
+  from Postgres on Neon's side, and `/jhulki` returned one project.
+- **Realtime:** a temporary function (since deleted) subscribed to the shelf
+  query. The initial snapshot had 6 rows, a write was made, and the change
+  arrived about 23 ms later; the row was restored. `/api/live/projects`
+  returns a sealed query (200).
+- **AI Gateway:** the token is valid (`/v1/models` lists 69 models), but 0
+  are enabled. A call returns 403 `paid_plan_required`. This needs credits
+  on the Neon account, not a code change.
+- **Not verified from the agent container:** Payload routes that read the
+  database (`/admin`, `/api/projects`, `/api/ai/summary`'s project lookup).
+  They fail here with `ECONNREFUSED :5432` because the container blocks raw
+  TCP to Postgres. The migration was applied through Neon's HTTPS SQL
+  endpoint instead.
+
+---
+
 ## 2026-11-28 · Big redesign pass: structure, shelf, book viewer, owl world, CMS
 
 **Why:** the owner's long review asked for the following.

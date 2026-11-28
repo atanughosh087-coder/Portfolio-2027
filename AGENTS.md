@@ -33,7 +33,7 @@ assets/js/hero.js        clock, ruler, selection-square reveal, magnetic sticker
 assets/js/shelf.js       scroll-driven 3D book shelf + 3D opening book viewer
 assets/js/testimonials.js hanging cards on a wire (sway, shimmer, flip)
 assets/js/owl-world.js   footer three.js world (ES module, loaded via importmap)
-cms/                     Payload 3 CMS (see cms/README.md)
+cms/                     Payload 3 CMS on Neon (neon.ts, functions/, see cms/README.md)
 docs/IDEAS.md            library research + suggestions (done / proposed / risky)
 CHANGES.md               change log, newest first
 ```
@@ -105,9 +105,25 @@ Silkscreen (Google Fonts).
 - **Footer:** a 100vh three.js valley (hills, lake, pines, wind in the grass,
   mist, owls carrying letters) behind a glass "Send an owl" card with
   LinkedIn / Instagram / Email.
-- **CMS:** Payload 3 with SQLite. Projects and Testimonials collections, a
-  seed script, and CORS for the site. The site uses the CMS only when
-  `window.CMS_URL` is set. Testimonials are **not yet** read from the CMS.
+- **CMS:** Payload 3 on **Neon** (project `square-feather-32546079`, branch
+  `production`, declared in `cms/neon.ts`). Projects and Testimonials
+  collections, the six projects already in the database, and CORS for the
+  site. The site uses the CMS only when `window.CMS_URL` is set. Testimonials
+  are **not yet** read from the CMS.
+  - **Postgres:** `@payloadcms/db-postgres` with the pooled `DATABASE_URL`.
+    Dev push is off; schema changes are migrations in `cms/src/migrations`,
+    applied with `npm run migrate` over `DATABASE_URL_UNPOOLED`.
+  - **Object Storage:** media uploads go to the private `uploads` bucket via
+    `@payloadcms/storage-s3` (`forcePathStyle`).
+  - **Auth:** Neon Auth (Managed Better Auth) at `/api/auth/*`, with `/api/me`
+    protected. It is separate from Payload's own `/admin` login.
+  - **AI Gateway:** `POST /api/ai/summary` (signed-in only). The account has
+    no AI credits yet, so it returns `paid_plan_required` (403 from the
+    gateway).
+  - **Functions:** `projects` serves a public read-only shelf API at
+    `https://br-divine-mountain-betplbp4-projects.compute.c-9.us-east-2.aws.neon.tech/`.
+  - **Realtime:** `POST /api/live/projects` returns a sealed live query of the
+    shelf. The site does not subscribe to it yet.
 
 ## Open TODOs (owner to supply)
 
@@ -116,6 +132,9 @@ Silkscreen (Google Fonts).
 - Real testimonial names, roles, quotes and photos.
 - A case study page per project. "Read the case study" currently goes nowhere.
 - Hosting decision for the site and the CMS (see `cms/README.md`).
+- Buy AI Gateway credits on the Neon Billing page if the AI summary should work.
+- Optional next steps: the site subscribes to the shelf live query, or
+  reads from the `projects` Function instead of the CMS server.
 
 ## Testing notes
 
@@ -126,3 +145,11 @@ Silkscreen (Google Fonts).
 - Chromium flags containing "unsafe" are blocked in this environment. The
   default headless launch renders WebGL fine.
 - `cms/AGENTS.md` is written by `next dev`. Leave it alone.
+- **Neon from the agent container:** the egress proxy blocks raw TCP to
+  Postgres (5432) and WebSocket upgrades. Payload routes that touch the
+  database, and Realtime subscriptions, cannot be exercised from here; they
+  work on a normal host. Neon's HTTPS APIs (Auth, S3, AI Gateway, Function
+  URLs, the `/sql` HTTP endpoint) do work. Run Node with
+  `NODE_USE_ENV_PROXY=1` so `fetch` and the AWS SDK use the proxy.
+- Neon CLI auth in the container uses an API key injected by the proxy for
+  `console.neon.tech`. The local profile holds only a placeholder.
